@@ -4,83 +4,96 @@
 <link rel="canonical" href="https://darklabs.dredarkroom.com/meowsynth/">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MeowSynth</title>
-<meta name="description" content="A tiny browser synth built from real human 'meow' impressions. Play a chromatic meow keyboard, trigger mood pads, and shape the sound with filter and reverb.">
+<meta name="theme-color" content="#060607">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MeowMoew">
+<title>MeowMoew</title>
+<meta name="description" content="MeowMoew — a browser synth built from real human 'meow' impressions. Play a chromatic meow keyboard, trigger mood pads, drop a growling sub-bass, and shape it all with filter, wobble and reverb.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐱</text></svg>">
+<link rel="apple-touch-icon" href="data:image/png;base64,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">
 <link rel="stylesheet" href="style.css">
 </head>
 <body><div data-dl-moved style="position:sticky;top:0;z-index:2147483000;background:#2a0a10;color:#fff;font:14px/1.4 system-ui,sans-serif;padding:8px 14px;text-align:center;border-bottom:1px solid #ff3b52">DarkLabs has moved. This page is an archive of where it used to be. <a href="https://darklabs.dredarkroom.com/meowsynth/" style="color:#ff9aa6;font-weight:700">Go to the new home at darklabs.dredarkroom.com &rarr;</a></div>
 
 <main>
-  <a href="../" style="position: fixed; top: 20px; right: 20px; color: #ff2f4e; text-decoration: none; font-size: 14px; z-index: 1000;">← Darkroom Labs</a>
-  <pre class="cat" id="cat" aria-hidden="true">
-    /\_/\
-   ( o.o )   MEOWSYNTH
-    > ^ <
-  </pre>
+<a href="../" class="back-link">← Darkroom Labs</a>
+<pre class="cat" id="cat" aria-hidden="true">
+/\_/\
+( o.o ) MEOWMOEW
+> ^ <
+</pre>
 
-  <h1 class="title">MeowSynth<span class="blink">_</span></h1>
-  <p class="tagline">a browser synth made entirely of human "meow" impressions</p>
+<h1 class="title">MeowMoew<span class="blink">_</span></h1>
+<p class="tagline">a browser synth made entirely of human "meow" impressions — rebuilt from the ground up for Mew</p>
+<p class="dedication">a nod to <a href="https://www.twitch.tv/meowylive" target="_blank" rel="noopener">meowylive</a>, drum &amp; bass DJ. Mew So Lucky.</p>
 
-  <section class="start" id="startScreen">
-    <button id="startBtn" class="start-btn">click / tap to wake the cat</button>
-    <p class="hint">(browsers block audio until you interact — one click and it's live)</p>
-  </section>
+<section class="start" id="startScreen">
+<button id="startBtn" class="start-btn">click / tap to wake the cat</button>
+<p class="hint">(browsers block audio until you interact — one click and it's live)</p>
+</section>
 
-  <section class="panel" id="panel" hidden>
+<section class="panel" id="panel" hidden>
 
-    <div class="row controls">
-      <div class="knob-group">
-        <label for="filterKnob">Filter</label>
-        <input type="range" id="filterKnob" min="200" max="12000" value="12000" step="1">
-      </div>
-      <div class="knob-group">
-        <label for="reverbKnob">Reverb</label>
-        <input type="range" id="reverbKnob" min="0" max="100" value="18" step="1">
-      </div>
-      <div class="knob-group">
-        <label for="releaseKnob">Release</label>
-        <input type="range" id="releaseKnob" min="0" max="100" value="40" step="1">
-      </div>
-      <div class="knob-group">
-        <label for="volumeKnob">Volume</label>
-        <input type="range" id="volumeKnob" min="0" max="100" value="75" step="1">
-      </div>
-      <div class="knob-group octave-group">
-        <label>Octave</label>
-        <div class="octave-buttons">
-          <button id="octDown" class="oct-btn" title="Octave down (Z)">−</button>
-          <span id="octLabel">0</span>
-          <button id="octUp" class="oct-btn" title="Octave up (X)">+</button>
-        </div>
-      </div>
-    </div>
+<div class="row controls">
+<div class="knob-group">
+<label for="filterKnob">Filter</label>
+<input type="range" id="filterKnob" min="200" max="12000" value="12000" step="1">
+</div>
+<div class="knob-group">
+<label for="reverbKnob">Reverb</label>
+<input type="range" id="reverbKnob" min="0" max="100" value="18" step="1">
+</div>
+<div class="knob-group">
+<label for="releaseKnob">Release</label>
+<input type="range" id="releaseKnob" min="0" max="100" value="40" step="1">
+</div>
+<div class="knob-group">
+<label for="volumeKnob">Volume</label>
+<input type="range" id="volumeKnob" min="0" max="100" value="75" step="1">
+</div>
+<div class="knob-group octave-group">
+<label>Octave</label>
+<div class="octave-buttons">
+<button id="octDown" class="oct-btn" title="Octave down (Z)">−</button>
+<span id="octLabel">0</span>
+<button id="octUp" class="oct-btn" title="Octave up (X)">+</button>
+</div>
+</div>
+<div class="knob-group wobble-group">
+<label for="wobbleChk">Bass wobble</label>
+<label class="switch"><input type="checkbox" id="wobbleChk" checked><span>on</span></label>
+</div>
+</div>
 
-    <div class="row">
-      <h2 class="section-label">chromatic meow keyboard <span class="dim">— keys A W S E D F T G Y H U J K O L P ; '</span></h2>
-      <div class="keyboard" id="keyboard"></div>
-    </div>
+<div class="row">
+<h2 class="section-label">chromatic meow keyboard <span class="dim">— keys A W S E D F T G Y H U J K O L P ; '</span></h2>
+<div class="keyboard" id="keyboard"></div>
+</div>
 
-    <div class="row">
-      <h2 class="section-label">mood pads <span class="dim">— keys 1–7</span></h2>
-      <div class="pads" id="pads"></div>
-    </div>
+<div class="row">
+<h2 class="section-label">mood pads <span class="dim">— keys 1–8</span></h2>
+<div class="pads" id="pads"></div>
+</div>
 
-    <details class="instructions">
-      <summary>how to use this thing</summary>
-      <ul>
-        <li>Row <b>A</b>&nbsp;→&nbsp;<b>'</b> is a chromatic scale — every key is a semitone up from the last, all pitch-shifted from one recorded meow.</li>
-        <li><b>Z</b> / <b>X</b> (or the − / + buttons) shift the whole keyboard up or down an octave.</li>
-        <li>Number keys <b>1–7</b> fire seven different meow one-shots — a chirp, a yowl, a grumble, a shriek, and friends.</li>
-        <li><b>Filter</b> tames the brightness, <b>Reverb</b> adds space, <b>Release</b> controls how long each meow rings out, <b>Volume</b> is volume.</li>
-        <li>Click the keys/pads on screen too — works on touchscreens.</li>
-      </ul>
-    </details>
-  </section>
+<details class="instructions">
+<summary>how to use this thing</summary>
+<ul>
+<li>Row <b>A</b>&nbsp;→&nbsp;<b>'</b> is a chromatic scale — every key is a semitone up from the last, all pitch-shifted from one recorded meow.</li>
+<li><b>Z</b> / <b>X</b> (or the − / + buttons) shift the whole keyboard up or down an octave.</li>
+<li>Number keys <b>1–7</b> fire seven different meow one-shots — a chirp, a yowl, a grumble, a shriek, and friends.</li>
+<li>Key <b>8</b> is <b>BASS</b> — the grumble meow, dropped an octave and a half, layered with a synthesised sub and a touch of grit. <b>Bass wobble</b> adds a DnB-style filter wobble to it, on by default.</li>
+<li><b>Filter</b> tames the brightness, <b>Reverb</b> adds space, <b>Release</b> controls how long each meow rings out, <b>Volume</b> is volume.</li>
+<li>Click the keys/pads on screen too — works on touchscreens, including iPhone and iPad.</li>
+<li>This instrument used to be called MeowSynth. It's been renamed to MeowMoew (another name on the web was already using "MeowSynth").</li>
+</ul>
+</details>
+</section>
 
-  <footer>
-    <p>part of <b>Dre Darklabs</b> — built from two human vocal recordings, sliced into samples and run through the <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API" target="_blank" rel="noopener">Web Audio API</a>. no libraries, no build step, one page. source on <a id="repoLink" href="#" target="_blank" rel="noopener">GitHub</a>.</p>
-  </footer>
+<footer>
+<p>part of <b>Dre Darklabs</b> — built from two human vocal recordings, sliced into samples and run through the <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API" target="_blank" rel="noopener">Web Audio API</a>, plus a synthesised sub-bass layer for the Bass pad. no libraries, no build step, one page. source on <a id="repoLink" href="#" target="_blank" rel="noopener">GitHub</a>.</p>
+</footer>
 </main>
 
 <script src="app.js"></script>
