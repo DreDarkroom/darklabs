@@ -25,9 +25,11 @@ Audio API, live at **[dredarkroom.github.io/darklabs](https://dredarkroom.github
   MeowSynth-style sampler for any sound, MIDI/MPE in and out, WAV/MIDI/stems +
   Reaper exports, share links, offline install, and a WebXR mode for playing a
   life-size cello on Meta Quest 2/3. See [`chunguscello/`](chunguscello/).
-- **MeowSynth** — a chromatic synth built entirely from two human "meow"
-  voice memos, sliced into one-shots and pitch-shifted across a typing-piano
-  layout, plus seven one-shot mood pads.
+- **MeowMoew** (was MeowSynth — renamed, another site already used that name)
+  — a chromatic synth built entirely from two human "meow" voice memos,
+  sliced into one-shots and pitch-shifted across a typing-piano layout, plus
+  seven one-shot mood pads and a synthesised Bass pad with a DnB wobble, a
+  nod to drum & bass DJ meowylive.
 - **MonkeyBeat** — a 16-step drum machine, 8 patterns with song chain, built
   from slices of a monkey-impression recording.
 - **DeckDJ** — a modelled acoustic drum kit with a 16-step sequencer,
@@ -39,7 +41,7 @@ Audio API, live at **[dredarkroom.github.io/darklabs](https://dredarkroom.github
   original stays the default at `drumdj/` until the Beta is tested. Beta
   feedback arrives as GitHub issues labelled `beta-feedback`, or privately if
   `FB.endpoint` in `drumdj/beta/index.html` is set to a form URL.
-- **Both Together** — MeowSynth and MonkeyBeat side by side on one page.
+- **Both Together** — MeowMoew and MonkeyBeat side by side on one page.
 - **KlartextKit** — a small modular toolkit for learning the German gamers
   use (strategy chat, VR team-shooter callouts, heist talk): big colour-coded
   callout buttons you tap to hear, spaced-repetition flashcards, quiz, chat
