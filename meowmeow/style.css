@@ -416,3 +416,92 @@ footer a:hover { color: var(--accent); }
   .key { height: 72px; }
   .key.black { height: 46px; }
 }
+
+/* step sequencer */
+.seq-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+.seq-btn {
+  border: 1px solid var(--line);
+  background: #150a0c;
+  color: var(--fg);
+  border-radius: 7px;
+  padding: 10px 14px;
+  min-height: 44px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.seq-btn:hover { border-color: var(--accent); }
+.seq-btn[aria-pressed="true"] { background: var(--accent); color: #1a0306; border-color: var(--accent); }
+.seq-rec.armed { background: #3a0a12; color: var(--accent); border-color: var(--accent); }
+.seq-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.seq-field select {
+  min-height: 44px;
+  background: #150a0c;
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: inherit;
+  padding: 0 10px;
+}
+.seq-field input[type="range"] { width: 150px; min-height: 44px; }
+
+.seq-grid { display: flex; flex-direction: column; gap: 6px; }
+.seq-track {
+  display: grid;
+  grid-template-columns: 52px repeat(16, minmax(0, 1fr));
+  gap: 4px;
+  align-items: center;
+}
+.seq-name {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--dim);
+}
+.seq-cell {
+  appearance: none;
+  height: 34px;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: #150a0c;
+  color: #1a0306;
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  touch-action: manipulation;
+}
+.seq-cell.beat { border-color: #4a2a30; background: #1b0d10; }
+.seq-cell:hover { border-color: var(--accent); }
+.seq-cell.on { background: var(--accent); border-color: var(--accent); }
+.seq-bass .seq-cell.on { background: var(--bass); border-color: var(--bass); }
+.seq-meow .seq-cell.on { background: var(--accent2); border-color: var(--accent2); }
+.seq-cell.now { outline: 2px solid var(--fg); outline-offset: -2px; }
+.seq-cell:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+
+/* phones: two lines of 8 steps per track, so every cell is a real touch target */
+@media (max-width: 600px) {
+  .seq-track { grid-template-columns: repeat(8, minmax(0, 1fr)); margin-bottom: 8px; }
+  .seq-name { grid-column: 1 / -1; }
+  .seq-cell { height: 40px; }
+  .seq-field input[type="range"] { width: 130px; }
+}

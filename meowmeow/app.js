@@ -45,7 +45,7 @@ const BASS_SUB_HZ = 42;            // sine sub-oscillator under it
 const BASS_NOTE_SECONDS = 0.95;
 
 let audioCtx = null;
-let masterGain, filterNode, dryGain, reverbSend, convolver, wetGain, limiter;
+let masterGain, filterNode, dryGain, reverbSend, convolver, wetGain, limiter, drumBus, noiseBuffer;
 let bassShaperCurve = null;
 let buffers = {};       // slug -> AudioBuffer
 let chromaticSlug = null;
@@ -100,6 +100,18 @@ function buildGraph() {
   masterGain.connect(limiter).connect(audioCtx.destination);
 
   bassShaperCurve = makeSoftClipCurve(6);
+
+  // Sequencer drums skip the shared filter and reverb (so turning the Filter
+  // knob down for a meow doesn't also muffle the kick) but still go through
+  // the master volume and the limiter.
+  drumBus = audioCtx.createGain();
+  drumBus.gain.value = 0.9;
+  drumBus.connect(masterGain);
+
+  // One second of white noise, reused by the snare and hats.
+  noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+  const nd = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
 }
 
 // Procedural reverb impulse: filtered exponential-decay noise. No IR file needed.
@@ -158,11 +170,11 @@ async function loadSamples() {
 
 // ---------- playback: meow samples ----------
 
-function playSlug(slug, semitoneOffset = 0) {
+function playSlug(slug, semitoneOffset = 0, when) {
   const buffer = buffers[slug];
   if (!buffer || !audioCtx) return;
 
-  const now = audioCtx.currentTime;
+  const now = when === undefined ? audioCtx.currentTime : when;
   const rate = Math.pow(2, semitoneOffset / 12);
 
   const source = audioCtx.createBufferSource();
@@ -188,7 +200,13 @@ function playSlug(slug, semitoneOffset = 0) {
   source.start(now);
   source.stop(fadeStart + fadeDur + 0.05);
 
-  pulseCat();
+  visualAt(now, () => pulseCat());
+}
+
+// Run a visual effect when a (possibly scheduled) sound actually starts.
+function visualAt(when, fn) {
+  const ms = Math.max(0, (when - audioCtx.currentTime) * 1000);
+  if (ms < 5) fn(); else setTimeout(fn, ms);
 }
 
 // ---------- playback: Bass pad (key 8) ----------
@@ -197,11 +215,11 @@ function playSlug(slug, semitoneOffset = 0) {
 // through its own lowpass + soft-clip. When Bass wobble is on, an LFO
 // sweeps the lowpass cutoff for a DnB/neurofunk-style wobble.
 
-function playBass() {
+function playBass(when) {
   const buffer = buffers[BASS_SLUG];
   if (!buffer || !audioCtx) return;
 
-  const now = audioCtx.currentTime;
+  const now = when === undefined ? audioCtx.currentTime : when;
   const dur = BASS_NOTE_SECONDS;
   const wobbleOn = wobbleEnabled;
 
@@ -230,7 +248,7 @@ function playBass() {
     lfo.connect(lfoGain).connect(bassFilter.frequency);
     lfo.start(now);
     lfo.stop(now + dur + 0.1);
-    flashWobbleLed(dur);
+    visualAt(now, () => flashWobbleLed(dur));
   }
 
   // Recorded meow, pitched down into sub-bass range.
@@ -255,7 +273,7 @@ function playBass() {
   sub.start(now);
   sub.stop(now + dur + 0.1);
 
-  pulseCat("bass");
+  visualAt(now, () => pulseCat("bass"));
 }
 
 // Short attack, hold, release envelope shared by the bass layers.
@@ -292,6 +310,7 @@ function buildKeyboardUI() {
     const trigger = () => {
       const offset = i + octaveShift * 12;
       playSlug(chromaticSlug, offset);
+      recordHit({ slug: chromaticSlug, st: offset });
       btn.classList.add("active");
     };
     const release = () => btn.classList.remove("active");
@@ -322,6 +341,7 @@ function buildPadsUI() {
 
     const trigger = () => {
       playSlug(slug, 0);
+      recordHit({ slug, st: 0 });
       btn.classList.add("active");
       setTimeout(() => btn.classList.remove("active"), 140);
     };
@@ -337,6 +357,7 @@ function buildPadsUI() {
 
   const triggerBass = () => {
     playBass();
+    recordHit("bass");
     bassBtn.classList.add("active");
     setTimeout(() => bassBtn.classList.remove("active"), 220);
   };
@@ -369,6 +390,7 @@ function onKeyDown(e) {
   const keyDef = KEY_SEQUENCE.findIndex((k) => k.key === char);
   if (keyDef !== -1) {
     playSlug(chromaticSlug, keyDef + octaveShift * 12);
+    recordHit({ slug: chromaticSlug, st: keyDef + octaveShift * 12 });
     const el = findKeyEl(char);
     if (el) el.classList.add("active");
     return;
@@ -376,6 +398,7 @@ function onKeyDown(e) {
 
   if (char === BASS_KEY) {
     playBass();
+    recordHit("bass");
     const el = findPadEl(char);
     if (el) { el.classList.add("active"); setTimeout(() => el.classList.remove("active"), 220); }
     return;
@@ -384,6 +407,7 @@ function onKeyDown(e) {
   const padIdx = PAD_KEYS.indexOf(char);
   if (padIdx !== -1 && padSlugs[padIdx]) {
     playSlug(padSlugs[padIdx], 0);
+    recordHit({ slug: padSlugs[padIdx], st: 0 });
     const el = findPadEl(char);
     if (el) { el.classList.add("active"); setTimeout(() => el.classList.remove("active"), 140); }
   }
@@ -445,6 +469,237 @@ function flashWobbleLed(durSeconds) {
   wobbleLedTimer = setTimeout(() => btn.classList.remove("wobbling"), durSeconds * 1000);
 }
 
+// ---------- step sequencer ----------
+//
+// Pure logic (pattern, tempo, quantise, step timing) is in seq.js. This part
+// owns the audio and the DOM: synthesised drums, a look-ahead scheduler, the
+// grid, and recording live hits into it.
+//
+// Scheduling: a 25 ms timer asks seq.js which steps start in the next 120 ms
+// and gives each one an exact start time on the audio clock. Timing is
+// therefore decided by the audio hardware's clock, not by the (jittery) timer.
+
+const SEQ_TICK_MS = 25;
+const SEQ_LOOKAHEAD = 0.12;
+const SEQ_LABELS = { kick: "Kick", snare: "Snare", hat: "Hat", bass: "Bass", meow: "Meow" };
+
+let seqPattern = MeowSeq.defaultPattern();
+let seqBpm = MeowSeq.BPM_DEFAULT;
+let seqGrid = 1;            // quantise grid, in steps (1 = sixteenths)
+let seqPlaying = false;
+let seqRecArmed = false;
+let seqCursor = null;       // { time, step } of the next step to schedule
+let seqTimer = null;
+let seqRecent = [];         // last few scheduled { step, time }, for recording
+let seqLastMeow = null;     // last meow the player triggered, used to fill empty cells
+let seqCells = {};          // track -> array of cell elements
+
+// --- synthesised drums (no samples to download) ---
+
+function drumKick(t) {
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(165, t);
+  osc.frequency.exponentialRampToValueAtTime(46, t + 0.11);
+  g.gain.setValueAtTime(1, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+  osc.connect(g).connect(drumBus);
+  osc.start(t);
+  osc.stop(t + 0.36);
+}
+
+function drumNoise(t, dur, highpassHz, peak) {
+  const src = audioCtx.createBufferSource();
+  src.buffer = noiseBuffer;
+  const hp = audioCtx.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.value = highpassHz;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(peak, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(hp).connect(g).connect(drumBus);
+  src.start(t);
+  src.stop(t + dur + 0.02);
+}
+
+function drumSnare(t) {
+  drumNoise(t, 0.2, 1400, 0.7);
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(210, t);
+  osc.frequency.exponentialRampToValueAtTime(150, t + 0.08);
+  g.gain.setValueAtTime(0.55, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  osc.connect(g).connect(drumBus);
+  osc.start(t);
+  osc.stop(t + 0.14);
+}
+
+function drumHat(t) {
+  drumNoise(t, 0.05, 7500, 0.32);
+}
+
+// --- scheduler ---
+
+function seqScheduleStep(step, time) {
+  const p = seqPattern;
+  if (p.kick[step]) drumKick(time);
+  if (p.snare[step]) drumSnare(time);
+  if (p.hat[step]) drumHat(time);
+  if (p.bass[step]) playBass(time);
+  const m = p.meow[step];
+  if (m && m.slug) playSlug(m.slug, m.st, time);
+
+  seqRecent.push({ step, time });
+  if (seqRecent.length > 8) seqRecent.shift();
+  visualAt(time, () => { if (seqPlaying) seqShowPlayhead(step); }); // not after Stop
+}
+
+function seqTick() {
+  if (!seqPlaying) return;
+  const now = audioCtx.currentTime;
+  // A throttled background tab can fall far behind. Skip ahead rather than
+  // fire a burst of stale steps (the loop keeps its place in the bar).
+  if (seqCursor.time < now - 0.25) seqCursor.time = now + 0.05;
+  const { events, cursor } = MeowSeq.collectSteps(seqCursor, now + SEQ_LOOKAHEAD, seqBpm);
+  for (const e of events) seqScheduleStep(e.step, e.time);
+  seqCursor = cursor;
+}
+
+async function seqPlay() {
+  if (seqPlaying || !audioCtx) return;
+  if (audioCtx.state === "suspended") await audioCtx.resume();
+  seqPlaying = true;
+  seqRecent = [];
+  seqCursor = { time: audioCtx.currentTime + 0.06, step: 0 };
+  seqTick();
+  seqTimer = setInterval(seqTick, SEQ_TICK_MS);
+  seqSyncTransport();
+}
+
+function seqStop() {
+  seqPlaying = false;
+  clearInterval(seqTimer);
+  seqTimer = null;
+  seqShowPlayhead(-1);
+  seqSyncTransport();
+}
+
+// Where in the bar are we right now, as a fractional step? Built from the
+// steps actually scheduled, so it stays right even if the tempo is changed
+// while playing.
+function seqPositionNow() {
+  const now = audioCtx.currentTime;
+  let last = null;
+  for (const r of seqRecent) if (r.time <= now) last = r;
+  if (!last) return 0;
+  return last.step + (now - last.time) / MeowSeq.stepDuration(seqBpm);
+}
+
+// A live hit from the keyboard, pads or on-screen keys. `hit` is "bass" or
+// { slug, st } for a meow. Always remembers the last meow; only writes into
+// the pattern while playing with REC armed, snapped to the quantise grid.
+function recordHit(hit) {
+  if (hit && typeof hit === "object") seqLastMeow = { slug: hit.slug, st: hit.st };
+  if (!seqPlaying || !seqRecArmed || !audioCtx) return;
+  const step = MeowSeq.quantiseStep(seqPositionNow(), seqGrid);
+  if (hit === "bass") MeowSeq.setCell(seqPattern, "bass", step, true);
+  else MeowSeq.setCell(seqPattern, "meow", step, { slug: hit.slug, st: hit.st });
+  seqRenderCell("bass", step);
+  seqRenderCell("meow", step);
+}
+
+// --- sequencer UI ---
+
+function seqRenderCell(track, step) {
+  const el = seqCells[track] && seqCells[track][step];
+  if (!el) return;
+  const v = seqPattern[track][step];
+  const on = !!v;
+  el.classList.toggle("on", on);
+  el.setAttribute("aria-pressed", String(on));
+  const where = `${SEQ_LABELS[track]}, step ${step + 1}`;
+  if (track === "meow" && v && v.slug) {
+    el.title = `${where}: ${v.slug}${v.st ? ` ${v.st > 0 ? "+" : ""}${v.st}` : ""}`;
+    el.textContent = "♪";
+  } else {
+    el.title = where;
+    el.textContent = "";
+  }
+}
+
+function seqRenderAll() {
+  for (const t of MeowSeq.TRACKS) for (let i = 0; i < MeowSeq.STEPS; i++) seqRenderCell(t, i);
+}
+
+function seqShowPlayhead(step) {
+  for (const t of MeowSeq.TRACKS) {
+    (seqCells[t] || []).forEach((el, i) => el.classList.toggle("now", i === step));
+  }
+}
+
+function seqSyncTransport() {
+  const play = document.getElementById("seqPlay");
+  play.textContent = seqPlaying ? "■ Stop" : "▶ Play";
+  play.setAttribute("aria-pressed", String(seqPlaying));
+  const rec = document.getElementById("seqRec");
+  rec.setAttribute("aria-pressed", String(seqRecArmed));
+  rec.classList.toggle("armed", seqRecArmed);
+  document.getElementById("seqBpmLabel").textContent = `${seqBpm} BPM`;
+}
+
+function buildSequencerUI() {
+  const grid = document.getElementById("seqGrid");
+  grid.innerHTML = "";
+  seqCells = {};
+  for (const track of MeowSeq.TRACKS) {
+    const row = document.createElement("div");
+    row.className = `seq-track seq-${track}`;
+    const label = document.createElement("span");
+    label.className = "seq-name";
+    label.textContent = SEQ_LABELS[track];
+    row.appendChild(label);
+    seqCells[track] = [];
+    for (let i = 0; i < MeowSeq.STEPS; i++) {
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "seq-cell" + (i % 4 === 0 ? " beat" : "");
+      cell.addEventListener("click", () => {
+        let fill;
+        if (track === "meow") fill = seqLastMeow || { slug: chromaticSlug, st: 0 };
+        MeowSeq.toggleCell(seqPattern, track, i, fill);
+        seqRenderCell(track, i);
+        // Tapping a cell on gives a quick preview, so you hear what you placed.
+        if (seqPattern[track][i] && audioCtx) {
+          const t = audioCtx.currentTime;
+          if (track === "kick") drumKick(t);
+          else if (track === "snare") drumSnare(t);
+          else if (track === "hat") drumHat(t);
+          else if (track === "bass") playBass();
+          else if (seqPattern.meow[i].slug) playSlug(seqPattern.meow[i].slug, seqPattern.meow[i].st);
+        }
+      });
+      row.appendChild(cell);
+      seqCells[track].push(cell);
+    }
+    grid.appendChild(row);
+  }
+
+  document.getElementById("seqPlay").addEventListener("click", () => (seqPlaying ? seqStop() : seqPlay()));
+  document.getElementById("seqRec").addEventListener("click", () => { seqRecArmed = !seqRecArmed; seqSyncTransport(); });
+  document.getElementById("seqBpm").addEventListener("input", (e) => { seqBpm = MeowSeq.clampBpm(e.target.value); seqSyncTransport(); });
+  document.getElementById("seqQuant").addEventListener("change", (e) => { seqGrid = parseInt(e.target.value, 10) || 1; });
+  document.getElementById("seqReset").addEventListener("click", () => { seqPattern = MeowSeq.defaultPattern(); seqRenderAll(); });
+  document.getElementById("seqClear").addEventListener("click", () => { seqPattern = MeowSeq.emptyPattern(); seqRenderAll(); });
+
+  const bpm = document.getElementById("seqBpm");
+  bpm.min = MeowSeq.BPM_MIN; bpm.max = MeowSeq.BPM_MAX; bpm.value = seqBpm;
+  seqRenderAll();
+  seqSyncTransport();
+}
+
 // ---------- boot ----------
 
 async function start() {
@@ -459,6 +714,7 @@ async function start() {
   buildKeyboardUI();
   buildPadsUI();
   wireKnobs();
+  buildSequencerUI();
 
   document.getElementById("startScreen").hidden = true;
   document.getElementById("panel").hidden = false;

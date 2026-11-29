@@ -83,6 +83,27 @@
 <div class="pads" id="pads"></div>
 </div>
 
+<div class="row sequencer" id="sequencer">
+<h2 class="section-label">step sequencer <span class="dim">— one bar, 16 steps, starts on a standard drum &amp; bass beat</span></h2>
+<div class="seq-transport">
+<button type="button" id="seqPlay" class="seq-btn" aria-pressed="false">▶ Play</button>
+<button type="button" id="seqRec" class="seq-btn seq-rec" aria-pressed="false" title="While playing, bass and meow hits you play are written into the grid">● Rec</button>
+<label class="seq-field">Tempo <span id="seqBpmLabel">174 BPM</span>
+<input type="range" id="seqBpm" min="80" max="200" value="174" step="1" aria-label="Tempo in beats per minute">
+</label>
+<label class="seq-field">Quantise
+<select id="seqQuant" aria-label="Snap recorded hits to">
+<option value="1" selected>1/16</option>
+<option value="2">1/8</option>
+<option value="4">1/4</option>
+</select>
+</label>
+<button type="button" id="seqReset" class="seq-btn" title="Put the standard drum &amp; bass beat back (clears bass and meow)">DnB beat</button>
+<button type="button" id="seqClear" class="seq-btn">Clear</button>
+</div>
+<div class="seq-grid" id="seqGrid" role="group" aria-label="Step sequencer grid"></div>
+</div>
+
 <details class="instructions">
 <summary>how to use this thing</summary>
 <ul>
@@ -91,6 +112,7 @@
 <li>Number keys <b>1–7</b> fire seven different meow one-shots — a chirp, a yowl, a grumble, a shriek, and friends.</li>
 <li>Key <b>8</b> is <b>BASS</b> — the grumble meow, dropped an octave and a half, layered with a synthesised sub and a touch of grit. <b>Bass wobble</b> adds a DnB-style filter wobble to it, on by default.</li>
 <li><b>Filter</b> tames the brightness, <b>Reverb</b> adds space, <b>Release</b> controls how long each meow rings out, <b>Volume</b> is volume.</li>
+<li><b>Step sequencer:</b> the grid starts on a standard drum &amp; bass beat. Tap a cell to turn a step on or off. For the Meow row, play a note first, then tap cells to place that note. Press <b>Rec</b> while it is playing and your Bass and meow hits are written into the grid, snapped to the <b>Quantise</b> setting.</li>
 <li>Click the keys/pads on screen too — works on touchscreens, including iPhone and iPad.</li>
 <li>This instrument used to be called MeowSynth. It's been renamed to MeowMeow (another name on the web was already using "MeowSynth") — the original MeowSynth still lives on, fixed but otherwise untouched.</li>
 </ul>
@@ -102,6 +124,7 @@
 </footer>
 </main>
 
+<script src="seq.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
