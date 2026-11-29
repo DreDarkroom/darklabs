@@ -1,18 +1,12 @@
-// MeowMoew (formerly MeowSynth) — a tiny browser sampler built from two
-// human "meow" voice memos, plus one synthesised sub-bass layer.
+// MeowSynth — a tiny browser sampler built from two human "meow" voice memos.
 // No frameworks, no build step. Everything below is one signal chain:
 //
 //   voice(source -> envelope gain) -> shared filter -> dry --------> master gain -> limiter -> speakers
 //                                                    \-> reverb send -^
 //
-// The Bass pad (key 8) is its own small chain: the lowest meow sample
-// ("grumble"), dropped further, plus a sine sub-oscillator, through a
-// dedicated lowpass + soft-clip, with an optional wobble LFO on the
-// filter cutoff — before joining the same shared filter/reverb/master.
-//
 "use strict";
 
-const SAMPLES_URL = "/darklabs/samples/manifest.json";
+const SAMPLES_URL = "../samples/manifest.json";
 
 // Standard "typing piano" layout: lowercase = white keys, the row above = black keys.
 // Semitone offset is just this array's index — 'a' is the recorded pitch of the sample,
@@ -31,18 +25,10 @@ const KEY_SEQUENCE = [
   { key: "'", black: false },
 ];
 
-// Keys 1–7 are sample mood pads (from the manifest); key 8 is the
-// synthesised Bass pad, handled separately from padSlugs.
 const PAD_KEYS = ["1", "2", "3", "4", "5", "6", "7"];
-const BASS_KEY = "8";
-const BASS_SLUG = "grumble";       // lowest, growliest recorded meow
-const BASS_SEMITONES = -19;        // dropped well into sub-bass territory
-const BASS_SUB_HZ = 42;            // sine sub-oscillator under it
-const BASS_NOTE_SECONDS = 0.95;
 
 let audioCtx = null;
 let masterGain, filterNode, dryGain, reverbSend, convolver, wetGain, limiter;
-let bassShaperCurve = null;
 let buffers = {};       // slug -> AudioBuffer
 let chromaticSlug = null;
 let padSlugs = [];      // slugs in pad order, excluding the chromatic base
@@ -57,12 +43,6 @@ let catMeowTimer = null;
 
 function buildGraph() {
   audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-
-  // iOS Safari: play audio even with the silent (mute) switch on, and
-  // keep it alive the same way a music/video app would.
-  if ("audioSession" in navigator) {
-    try { navigator.audioSession.type = "playback"; } catch (e) { /* older Safari: no-op */ }
-  }
 
   masterGain = audioCtx.createGain();
   masterGain.gain.value = knobToVolume(getKnob("volumeKnob"));
@@ -94,8 +74,6 @@ function buildGraph() {
   filterNode.connect(dryGain).connect(masterGain);
   filterNode.connect(reverbSend).connect(convolver).connect(wetGain).connect(masterGain);
   masterGain.connect(limiter).connect(audioCtx.destination);
-
-  bassShaperCurve = makeSoftClipCurve(6);
 }
 
 // Procedural reverb impulse: filtered exponential-decay noise. No IR file needed.
@@ -110,17 +88,6 @@ function makeImpulseResponse(ctx, seconds, decay) {
     }
   }
   return impulse;
-}
-
-// A simple tanh-style soft-clip curve for the Bass pad's grit.
-function makeSoftClipCurve(drive) {
-  const n = 1024;
-  const curve = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1)) * 2 - 1;
-    curve[i] = Math.tanh(x * drive) / Math.tanh(drive);
-  }
-  return curve;
 }
 
 function getKnob(id) {
@@ -139,7 +106,7 @@ async function loadSamples() {
 
   const results = await Promise.all(
     manifest.map(async (m) => {
-      const r = await fetch(`/darklabs/samples/${m.file}`);
+      const r = await fetch(`../samples/${m.file}`);
       const arr = await r.arrayBuffer();
       const buf = await audioCtx.decodeAudioData(arr);
       return [m.slug, buf];
@@ -152,7 +119,7 @@ async function loadSamples() {
   padSlugs = manifest.filter((m) => !m.isChromaticBase).map((m) => m.slug);
 }
 
-// ---------- playback: meow samples ----------
+// ---------- playback ----------
 
 function playSlug(slug, semitoneOffset = 0) {
   const buffer = buffers[slug];
@@ -187,87 +154,11 @@ function playSlug(slug, semitoneOffset = 0) {
   pulseCat();
 }
 
-// ---------- playback: Bass pad (key 8) ----------
-//
-// The grumble meow, dropped further, layered with a sine sub-oscillator,
-// through its own lowpass + soft-clip. When Bass wobble is on, an LFO
-// sweeps the lowpass cutoff for a DnB/neurofunk-style wobble.
-
-function playBass() {
-  const buffer = buffers[BASS_SLUG];
-  if (!buffer || !audioCtx) return;
-
-  const now = audioCtx.currentTime;
-  const dur = BASS_NOTE_SECONDS;
-  const wobbleOn = document.getElementById("wobbleChk").checked;
-
-  const bassFilter = audioCtx.createBiquadFilter();
-  bassFilter.type = "lowpass";
-  bassFilter.Q.value = 4;
-  const baseCutoff = 650;
-  bassFilter.frequency.setValueAtTime(baseCutoff, now);
-
-  const shaper = audioCtx.createWaveShaper();
-  shaper.curve = bassShaperCurve;
-  shaper.oversample = "2x";
-
-  const bassOut = audioCtx.createGain();
-  bassOut.gain.value = 0.9;
-
-  bassFilter.connect(shaper).connect(bassOut).connect(filterNode);
-
-  if (wobbleOn) {
-    const lfo = audioCtx.createOscillator();
-    lfo.type = "sine";
-    lfo.frequency.value = 5.5; // fast, off-kilter wobble — not tempo-locked
-    const lfoGain = audioCtx.createGain();
-    lfoGain.gain.value = 420;
-    lfo.connect(lfoGain).connect(bassFilter.frequency);
-    lfo.start(now);
-    lfo.stop(now + dur + 0.1);
-  }
-
-  // Recorded meow, pitched down into sub-bass range.
-  const rate = Math.pow(2, BASS_SEMITONES / 12);
-  const source = audioCtx.createBufferSource();
-  source.buffer = buffer;
-  source.playbackRate.value = rate;
-  const sourceGain = audioCtx.createGain();
-  envelope(sourceGain.gain, now, dur, 0.9);
-  source.connect(sourceGain).connect(bassFilter);
-  source.start(now);
-  source.stop(now + dur + 0.1);
-
-  // Synthesised sub underneath, for weight phones and laptop speakers can
-  // actually reproduce.
-  const sub = audioCtx.createOscillator();
-  sub.type = "sine";
-  sub.frequency.value = BASS_SUB_HZ;
-  const subGain = audioCtx.createGain();
-  envelope(subGain.gain, now, dur, 0.8);
-  sub.connect(subGain).connect(bassFilter);
-  sub.start(now);
-  sub.stop(now + dur + 0.1);
-
-  pulseCat("bass");
-}
-
-// Short attack, hold, release envelope shared by the bass layers.
-function envelope(param, now, dur, peak) {
-  const attack = 0.006;
-  const release = Math.min(0.4, dur * 0.4);
-  param.setValueAtTime(0, now);
-  param.linearRampToValueAtTime(peak, now + attack);
-  param.setValueAtTime(peak, now + dur - release);
-  param.linearRampToValueAtTime(0, now + dur);
-}
-
-function pulseCat(flavor) {
+function pulseCat() {
   const cat = document.getElementById("cat");
-  cat.classList.remove("meow", "bass");
-  cat.classList.add(flavor === "bass" ? "bass" : "meow");
+  cat.classList.add("meow");
   clearTimeout(catMeowTimer);
-  catMeowTimer = setTimeout(() => cat.classList.remove("meow", "bass"), flavor === "bass" ? 220 : 130);
+  catMeowTimer = setTimeout(() => cat.classList.remove("meow"), 130);
 }
 
 // ---------- UI: chromatic keyboard ----------
@@ -298,7 +189,7 @@ function buildKeyboardUI() {
   });
 }
 
-// ---------- UI: mood pads (1–7 sample pads, 8 = Bass) ----------
+// ---------- UI: mood pads ----------
 
 function buildPadsUI() {
   const el = document.getElementById("pads");
@@ -322,20 +213,6 @@ function buildPadsUI() {
     btn.addEventListener("mousedown", trigger);
     btn.addEventListener("touchstart", (e) => { e.preventDefault(); trigger(); }, { passive: false });
   });
-
-  const bassBtn = document.createElement("div");
-  bassBtn.className = "pad bass";
-  bassBtn.dataset.key = BASS_KEY;
-  bassBtn.innerHTML = `<span class="num">${BASS_KEY}</span><span class="lbl">Bass</span>`;
-  el.appendChild(bassBtn);
-
-  const triggerBass = () => {
-    playBass();
-    bassBtn.classList.add("active");
-    setTimeout(() => bassBtn.classList.remove("active"), 220);
-  };
-  bassBtn.addEventListener("mousedown", triggerBass);
-  bassBtn.addEventListener("touchstart", (e) => { e.preventDefault(); triggerBass(); }, { passive: false });
 }
 
 // ---------- physical keyboard ----------
@@ -365,13 +242,6 @@ function onKeyDown(e) {
     playSlug(chromaticSlug, keyDef + octaveShift * 12);
     const el = findKeyEl(char);
     if (el) el.classList.add("active");
-    return;
-  }
-
-  if (char === BASS_KEY) {
-    playBass();
-    const el = findPadEl(char);
-    if (el) { el.classList.add("active"); setTimeout(() => el.classList.remove("active"), 220); }
     return;
   }
 
@@ -409,7 +279,6 @@ function wireKnobs() {
   });
   document.getElementById("octDown").addEventListener("click", () => shiftOctave(-1));
   document.getElementById("octUp").addEventListener("click", () => shiftOctave(1));
-  // Bass wobble is read live at trigger time in playBass() — nothing to wire here.
 }
 
 // ---------- boot ----------
@@ -474,6 +343,7 @@ document.getElementById("startBtn").addEventListener("click", start);
     const repo = location.pathname.split("/").filter(Boolean)[0];
     if (user && repo) a.href = `https://github.com/${user}/${repo}`;
   } else {
-    a.href = "https://github.com/DreDarkroom/darklabs";
+    a.href = "https://github.com/";
   }
 })();
+
